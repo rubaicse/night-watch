@@ -358,10 +358,11 @@ async def _evict_idle():
 
 @app.on_event("startup")
 async def _startup():
-    if compiler.llm_available():
-        compiler._get_client()  # import the SDK and build the client now, not inside the first night
-    else:
-        log.warning("ANTHROPIC_API_KEY not set: only rule texts in COMPILE_FIXTURES can be compiled")
+    # Import the SDK and build the client now: on a small instance the import alone takes seconds
+    # and would block every night if it happened inside the first compile.
+    compiler._get_client()
+    if not compiler.llm_available():
+        log.error("ANTHROPIC_API_KEY not set: only rule texts in COMPILE_FIXTURES can be compiled")
     asyncio.ensure_future(_evict_idle())
 
 
