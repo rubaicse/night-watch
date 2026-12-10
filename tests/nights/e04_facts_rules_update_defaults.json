@@ -1,0 +1,414 @@
+{
+ "waves": [],
+ "deliveries": [
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 1,
+    "type": "SESSION_START",
+    "ts": "2026-12-10T23:00:00+06:00",
+    "received_at": "2026-12-10T23:00:00+06:00",
+    "config": {
+     "night_start": "2026-12-10T23:00:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 1,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-1",
+       "customer_id": "C-1",
+       "balance": 50000
+      }
+     ],
+     "rules": {
+      "version": "E4-R1",
+      "default": {
+       "decision": "DECLINE",
+       "reason": "DORMANT_REACTIVATION"
+      },
+      "rules": [
+       {
+        "id": "R-DISABLED",
+        "priority": 5,
+        "enabled": false,
+        "text": "If the customer's available balance before this event is 1 Taka or more, decline it as mule activity and don't check any further rules."
+       },
+       {
+        "id": "R-STOP",
+        "priority": 10,
+        "enabled": true,
+        "text": "If the amount is 5000 Taka or more and the event was made in the customer's usual city or district, approve it with no fraud reason and don't check any further rules."
+       },
+       {
+        "id": "R-AFTER-STOP",
+        "priority": 20,
+        "enabled": true,
+        "text": "If the number of earlier card payments of the same card in the 30 minutes before this one is 1 or more and the customer's latest SIM swap was 60 minutes ago or less, decline it as card testing and don't check any further rules."
+       }
+      ]
+     }
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 2,
+    "type": "LOGIN",
+    "ts": "2026-12-10T23:05:00+06:00",
+    "received_at": "2026-12-10T23:05:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka"
+    },
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "success": false
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 3,
+    "type": "DEVICE_CHANGE",
+    "ts": "2026-12-10T23:06:00+06:00",
+    "received_at": "2026-12-10T23:06:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka"
+    },
+    "old_device_id": "D-1",
+    "new_device_id": "D-2"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 4,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T23:10:00+06:00",
+    "received_at": "2026-12-10T23:10:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka"
+    },
+    "account_id": "A-1",
+    "amount": 5000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Dhaka",
+    "counterparty": {
+     "account_id": "X-1",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [
+     "R-STOP"
+    ],
+    "actions": [],
+    "balance_after": 45000,
+    "facts": {
+     "txn.geo_is_home": true,
+     "f.card_30m": null,
+     "f.mins_since_sim_swap": null
+    }
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 5,
+    "type": "CARD_TXN",
+    "ts": "2026-12-10T23:12:00+06:00",
+    "received_at": "2026-12-10T23:12:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "card_id": "K-1",
+    "merchant": {
+     "id": "M-1",
+     "category": "GROCERY",
+     "country": "BD"
+    },
+    "entry_mode": "POS"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "DORMANT_REACTIVATION"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 45000,
+    "facts": {
+     "txn.geo_is_home": null,
+     "f.card_30m": 0,
+     "f.mins_since_sim_swap": null
+    }
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 6,
+    "type": "RULES_UPDATE",
+    "ts": "2026-12-10T23:15:00+06:00",
+    "received_at": "2026-12-10T23:15:00+06:00",
+    "rules": {
+     "version": "E4-R2",
+     "default": {
+      "decision": "HOLD",
+      "reason": "NONE"
+     },
+     "rules": [
+      {
+       "id": "R-NEW-FEAT",
+       "priority": 10,
+       "enabled": true,
+       "text": "If the customer has failed to log in 1 or more times in the 60 minutes before this event and the customer's latest device change was 30 minutes ago or less, decline it as an account takeover and don't check any further rules."
+      }
+     ]
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 7,
+    "type": "BILL_PAY",
+    "ts": "2026-12-10T23:20:00+06:00",
+    "received_at": "2026-12-10T23:20:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "biller_category": "ELECTRICITY"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "ACCOUNT_TAKEOVER"
+    ],
+    "matched_rules": [
+     "R-NEW-FEAT"
+    ],
+    "actions": [],
+    "balance_after": 45000,
+    "facts": {
+     "f.failed_logins_60m": 1,
+     "f.mins_since_device_change": 14
+    }
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 8,
+    "type": "BILL_PAY",
+    "ts": "2026-12-10T23:40:00+06:00",
+    "received_at": "2026-12-10T23:40:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka"
+    },
+    "account_id": "A-1",
+    "amount": 2000,
+    "biller_category": "ELECTRICITY"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 43000,
+    "facts": {
+     "f.failed_logins_60m": 1,
+     "f.mins_since_device_change": 34
+    }
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 9,
+    "type": "BILL_PAY",
+    "ts": "2026-12-10T23:59:59+06:00",
+    "received_at": "2026-12-10T23:59:59+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka"
+    },
+    "account_id": "A-1",
+    "amount": 3000,
+    "biller_category": "ELECTRICITY"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "HOLD_CAPACITY_EXCEEDED"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 40000,
+    "facts": {
+     "f.failed_logins_60m": 1,
+     "f.mins_since_device_change": 53
+    }
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 10,
+    "type": "BILL_PAY",
+    "ts": "2026-12-11T00:00:00+06:00",
+    "received_at": "2026-12-11T00:00:00+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Dhaka"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "biller_category": "ELECTRICITY"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 39000,
+    "facts": {
+     "f.failed_logins_60m": 1,
+     "f.mins_since_device_change": 54
+    }
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-E04",
+    "seq": 11,
+    "type": "SESSION_END",
+    "ts": "2026-12-11T00:10:00+06:00",
+    "received_at": "2026-12-11T00:10:00+06:00"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  }
+ ]
+}
