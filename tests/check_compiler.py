@@ -192,10 +192,11 @@ def main():
     import compiler
 
     if not compiler.llm_available():
-        print("Live tests blocked: ANTHROPIC_API_KEY and ANTHROPIC_AUTH_TOKEN are unset. No calls made.", file=sys.stderr)
+        print("Live tests blocked: no Anthropic or Gemini credential is configured. No calls made.", file=sys.stderr)
         return 2
-    if importlib.util.find_spec("anthropic") is None:
-        print("Live tests blocked: this Python interpreter has no anthropic SDK. No calls made.", file=sys.stderr)
+    dependency = "httpx" if compiler._use_gemini() else "anthropic"
+    if importlib.util.find_spec(dependency) is None:
+        print(f"Live tests blocked: this Python interpreter has no {dependency} package. No calls made.", file=sys.stderr)
         return 2
 
     # Compiler exception logs can include provider response details. Use safe summaries above.

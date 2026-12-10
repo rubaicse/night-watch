@@ -354,10 +354,70 @@ def _get_client():
 
 
 def llm_available():
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")
+                or os.environ.get("GEMINI_API_KEY"))
+
+
+# Gemini path: used when GEMINI_API_KEY is set and no Anthropic key is.
+GEMINI_MODEL = os.environ.get("NW_GEMINI_MODEL", "gemini-3.5-flash-lite")
+# httpx logs full request URLs at INFO; keep it quiet
+logging.getLogger("httpx").setLevel(logging.WARNING)
+
+
+def _use_gemini():
+    return bool(os.environ.get("GEMINI_API_KEY")) and not (
+        os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+
+
+async def _ask_gemini(text):
+    import httpx
+    t0 = time.monotonic()
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+    payload = {
+        "systemInstruction": {"parts": [{"text": SYSTEM}]},
+        "contents": [{"role": "user", "parts": [{"text": "Rule text:\n" + text + "\n\nReply with the JSON object only."}]}],
+        "generationConfig": {"temperature": 0, "responseMimeType": "application/json",
+                             "thinkingConfig": {"thinkingBudget": int(os.environ.get("NW_GEMINI_THINKING", "512"))}},
+    }
+    headers = {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}  # never put the key in the URL
+    async with httpx.AsyncClient(timeout=30) as http:
+        r = await http.post(url, headers=headers, json=payload)
+        if r.status_code == 400 and "thinkingConfig" in payload["generationConfig"]:
+            # a 400 may be the thinking setting: retry once without it
+            del payload["generationConfig"]["thinkingConfig"]
+            r = await http.post(url, headers=headers, json=payload)
+    if r.status_code != 200:
+        raise CompileError(f"gemini HTTP {r.status_code}: {r.text[:300]}")
+    out = "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"])
+    body = _finalize(_extract_json(out), text)
+    log.info("compiled by %s in %.2fs: %s", GEMINI_MODEL, time.monotonic() - t0, json.dumps(body, ensure_ascii=False))
+    return body
+
+
+GEMINI_HEDGE = int(os.environ.get("NW_GEMINI_HEDGE", "2"))
+
+
+async def _ask_gemini_hedged(text):
+    """Gemini latency varies a lot (0.9 s to 7 s for the same rule): send the same request
+    GEMINI_HEDGE times at once and take the first good answer."""
+    tasks = [asyncio.ensure_future(_ask_gemini(text)) for _ in range(max(1, GEMINI_HEDGE))]
+    last = None
+    try:
+        for fut in asyncio.as_completed(tasks):
+            try:
+                return await fut
+            except Exception as e:  # noqa: BLE001
+                last = e
+        raise last
+    finally:
+        for t in tasks:
+            if not t.done():
+                t.cancel()
 
 
 async def _ask(model, effort, text):
+    if _use_gemini():
+        return await _ask_gemini_hedged(text)
     t0 = time.monotonic()
     resp = await _get_client().messages.create(
         model=model,
@@ -379,7 +439,7 @@ async def _translate(text):
     start = time.monotonic()
     primary = asyncio.ensure_future(_ask(PRIMARY_MODEL, PRIMARY_EFFORT, text))
     fallback = None
-    if FALLBACK_MODEL and FALLBACK_MODEL != PRIMARY_MODEL:
+    if FALLBACK_MODEL and FALLBACK_MODEL != PRIMARY_MODEL and not _use_gemini():
         fallback = asyncio.ensure_future(_ask(FALLBACK_MODEL, FALLBACK_EFFORT, text))
 
     def _late(task):  # a late primary answer still improves the cache for next time
@@ -387,7 +447,7 @@ async def _translate(text):
             _cache[text] = task.result()
 
     try:
-        done, _ = await asyncio.wait({primary}, timeout=PRIMARY_DEADLINE)
+        done, _ = await asyncio.wait({primary}, timeout=TOTAL_DEADLINE if _use_gemini() else PRIMARY_DEADLINE)
         if primary in done and primary.exception() is None:
             return primary.result()
         if primary in done:

@@ -1,7 +1,10 @@
 """Built-in facts and features of the keyword table (Rule Language §1.5, §1.6, §2)."""
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 
-from common import MISSING, OUT, jt, path
+from common import MISSING, MONEY_OUT, OUT, jt, path
+
+DHAKA = timezone(timedelta(hours=6))
+GEO_OUT = frozenset(("TRANSFER", "MFS_CASHOUT"))
 
 BUILTINS = frozenset((
     "account.balance", "txn.hour", "txn.geo_is_home", "txn.amount_pct_of_monthly_avg",
@@ -81,7 +84,37 @@ KNOWN = BUILTINS | frozenset(FEATURES)
 
 
 def _same(a, b):
+    if a is MISSING or b is MISSING:
+        return False
     return jt(a) == jt(b) and a == b
+
+
+def _dhaka_hour(ts_str):
+    if not isinstance(ts_str, str):
+        return MISSING
+    if len(ts_str) >= 19 and ts_str.endswith("+06:00"):
+        try:
+            return int(ts_str[11:13])
+        except ValueError:
+            return MISSING
+    try:
+        return datetime.fromisoformat(ts_str).astimezone(DHAKA).hour
+    except ValueError:
+        return MISSING
+
+
+def _dhaka_date(ts_str):
+    if not isinstance(ts_str, str):
+        return None
+    if len(ts_str) >= 19 and ts_str.endswith("+06:00"):
+        try:
+            return date.fromisoformat(ts_str[:10])
+        except ValueError:
+            return None
+    try:
+        return datetime.fromisoformat(ts_str).astimezone(DHAKA).date()
+    except ValueError:
+        return None
 
 
 def _hashable(v):
@@ -166,15 +199,21 @@ class Ctx:
             return feature(fact, ev, self.t, self.s.history)
         if fact not in BUILTINS:
             return MISSING  # anything the table does not define reads as missing
+        typ = ev.get("type")
+        if typ not in MONEY_OUT:
+            return MISSING  # all built-in facts apply to money-out events only (Rule Language §1.5)
         if fact == "account.balance":
-            return self.balance_before
+            return MISSING if self.balance_before is None else self.balance_before
         if fact == "txn.hour":
-            return int(ev["ts"][11:13])  # timestamps are always +06:00 (Dhaka)
+            return _dhaka_hour(ev.get("ts"))
         if fact == "txn.geo_is_home":
-            geo = path(ev, "geo")
-            if geo is MISSING:
+            if typ not in GEO_OUT:
                 return MISSING
-            return _same(geo, path(ev, "customer.home_geo"))
+            geo = path(ev, "geo")
+            home = path(ev, "customer.home_geo")
+            if geo is MISSING or home is MISSING:
+                return MISSING
+            return _same(geo, home)
         if fact == "txn.amount_pct_of_monthly_avg":
             amt = ev.get("amount")
             avg = path(ev, "customer.avg_monthly_out")
@@ -182,24 +221,29 @@ class Ctx:
                 return MISSING
             avg = avg if jt(avg) == "num" else 0
             return (amt * 100) // max(1, avg)
-        if ev.get("type") != "TRANSFER":
+        if typ != "TRANSFER":
             return MISSING
-        cp = ev.get("counterparty") or {}
         if fact == "counterparty.is_new":
-            return cp.get("first_seen") is None
+            return path(ev, "counterparty.first_seen") is MISSING
         if fact == "counterparty.first_seen_days":
-            fs = cp.get("first_seen")
-            if fs is None:
+            fs = path(ev, "counterparty.first_seen")
+            if fs is MISSING:
+                return MISSING
+            d_ev = _dhaka_date(ev.get("ts"))
+            if d_ev is None:
                 return MISSING
             try:
-                return (date.fromisoformat(ev["ts"][:10]) - date.fromisoformat(fs)).days
+                return (d_ev - date.fromisoformat(fs)).days
             except (ValueError, TypeError):
                 return MISSING
         if fact == "counterparty.confirmed_fraud":
-            return cp.get("account_id") in self.s.fraud_payees
+            cpa = path(ev, "counterparty.account_id")
+            return False if cpa is MISSING else cpa in self.s.fraud_payees
         if fact == "counterparty.mins_since_beneficiary_add":
-            cpa = cp.get("account_id")
+            cpa = path(ev, "counterparty.account_id")
             cust = path(ev, "customer.id")
+            if cpa is MISSING or cust is MISSING:
+                return MISSING
             for e, ts in reversed(self.s.history):
                 if (e.get("type") == "BENEFICIARY_ADD" and _same(path(e, "customer.id"), cust)
                         and _same(path(e, "beneficiary.account_id"), cpa)):
