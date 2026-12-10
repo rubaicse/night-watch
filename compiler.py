@@ -357,7 +357,9 @@ def llm_available():
 
 
 # Gemini path: used when GEMINI_API_KEY is set and no Anthropic key is.
-GEMINI_MODEL = os.environ.get("NW_GEMINI_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.environ.get("NW_GEMINI_MODEL", "gemini-3.5-flash-lite")
+# httpx logs full request URLs at INFO; keep it quiet
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 
 def _use_gemini():
@@ -375,8 +377,13 @@ async def _ask_gemini(text):
         "generationConfig": {"temperature": 0, "responseMimeType": "application/json",
                              "thinkingConfig": {"thinkingBudget": int(os.environ.get("NW_GEMINI_THINKING", "512"))}},
     }
+    headers = {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}  # never put the key in the URL
     async with httpx.AsyncClient(timeout=TOTAL_DEADLINE + 5) as http:
-        r = await http.post(url, params={"key": os.environ["GEMINI_API_KEY"]}, json=payload)
+        r = await http.post(url, headers=headers, json=payload)
+        if r.status_code == 400 and "thinking" in r.text.lower():
+            # this model does not take thinkingBudget: retry once without it
+            del payload["generationConfig"]["thinkingConfig"]
+            r = await http.post(url, headers=headers, json=payload)
     if r.status_code != 200:
         raise CompileError(f"gemini HTTP {r.status_code}: {r.text[:300]}")
     out = "".join(p.get("text", "") for p in r.json()["candidates"][0]["content"]["parts"])
