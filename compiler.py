@@ -380,8 +380,8 @@ async def _ask_gemini(text):
     headers = {"x-goog-api-key": os.environ["GEMINI_API_KEY"]}  # never put the key in the URL
     async with httpx.AsyncClient(timeout=30) as http:
         r = await http.post(url, headers=headers, json=payload)
-        if r.status_code == 400 and "thinking" in r.text.lower():
-            # this model does not take thinkingBudget: retry once without it
+        if r.status_code == 400 and "thinkingConfig" in payload["generationConfig"]:
+            # a 400 may be the thinking setting: retry once without it
             del payload["generationConfig"]["thinkingConfig"]
             r = await http.post(url, headers=headers, json=payload)
     if r.status_code != 200:
