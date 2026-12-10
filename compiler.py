@@ -392,9 +392,30 @@ async def _ask_gemini(text):
     return body
 
 
+GEMINI_HEDGE = int(os.environ.get("NW_GEMINI_HEDGE", "2"))
+
+
+async def _ask_gemini_hedged(text):
+    """Gemini latency varies a lot (0.9 s to 7 s for the same rule): send the same request
+    GEMINI_HEDGE times at once and take the first good answer."""
+    tasks = [asyncio.ensure_future(_ask_gemini(text)) for _ in range(max(1, GEMINI_HEDGE))]
+    last = None
+    try:
+        for fut in asyncio.as_completed(tasks):
+            try:
+                return await fut
+            except Exception as e:  # noqa: BLE001
+                last = e
+        raise last
+    finally:
+        for t in tasks:
+            if not t.done():
+                t.cancel()
+
+
 async def _ask(model, effort, text):
     if _use_gemini():
-        return await _ask_gemini(text)
+        return await _ask_gemini_hedged(text)
     t0 = time.monotonic()
     resp = await _get_client().messages.create(
         model=model,
