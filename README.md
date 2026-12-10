@@ -63,3 +63,15 @@ Optional environment variables:
 | `NW_RULESET_WAIT` | `6.8` s | longest a money event waits for a ruleset, from its arrival |
 | `COMPILE_FIXTURES` | unset | JSON file `{"<rule text>": {"when","then","stop"}}` preloaded into the compile cache |
 | `NW_LOG_LEVEL` | `INFO` | log level |
+
+## Team decisions
+
+- Several matching rules: the most severe decision wins (DECLINE > HOLD > APPROVE); reason_codes are the
+  matched rules' reasons in evaluation order, without duplicates, dropping NONE if another reason is present.
+- Duplicate payload comparison ignores `received_at`.
+- Each new gap in the seq order gets a fresh `gap_timeout_ms` timer. **Exception (keep it):** a gap timer
+  never runs past 7.0 s after the oldest buffered request arrived (`NW_GAP_HARD_LIMIT`, `main.py` `_arm_gap`).
+  An answer later than 8 s counts as having had no money effect for the grader, while we would still apply it,
+  so the ledgers would split. This only matters when a request has already waited over 5.5 s (for example
+  behind a slow rule compile).
+- One uvicorn worker only.
