@@ -1,0 +1,695 @@
+{
+ "waves": [],
+ "deliveries": [
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 1,
+    "type": "SESSION_START",
+    "ts": "2026-12-10T22:00:00+06:00",
+    "received_at": "2026-12-10T22:00:01+06:00",
+    "config": {
+     "night_start": "2026-12-10T22:00:00+06:00",
+     "night_end": "2026-12-11T04:00:00+06:00",
+     "hold_capacity_per_hour": 5,
+     "gap_timeout_ms": 1500,
+     "accounts": [
+      {
+       "account_id": "A-1",
+       "customer_id": "C-1",
+       "balance": 100000
+      },
+      {
+       "account_id": "A-2",
+       "customer_id": "C-2",
+       "balance": 50000
+      }
+     ],
+     "rules": {
+      "version": "T-1",
+      "default": {
+       "decision": "APPROVE",
+       "reason": "NONE"
+      },
+      "rules": [
+       {
+        "id": "R-BIG",
+        "priority": 10,
+        "enabled": true,
+        "text": "If the amount is 50000 Taka or more, hold it for the analysts as an account takeover, and keep checking the rest."
+       },
+       {
+        "id": "R-VEL",
+        "priority": 20,
+        "enabled": true,
+        "text": "If the account has already sent 2 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, decline it as mule activity and don't check any further rules."
+       }
+      ]
+     }
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  },
+  {
+   "raw": "this is not json{",
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "MALFORMED_JSON"
+   }
+  },
+  {
+   "raw": "[1, 2, 3]",
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "MALFORMED_JSON"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "MISSING_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": null,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "MISSING_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 15000.0,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "INVALID_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 0,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "INVALID_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": true,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "INVALID_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10 22:01:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "INVALID_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "rail": "SWIFT",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "INVALID_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "WIRE_OUT",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "UNKNOWN_TYPE"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-NOPE",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "UNKNOWN_SESSION"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-404",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "UNKNOWN_ACCOUNT"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "rail": "INTERNAL",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "A-999",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "UNKNOWN_ACCOUNT"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee"
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "MISSING_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 2,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:01:00+06:00",
+    "received_at": "2026-12-10T22:01:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 1000,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 99000,
+    "facts": {
+     "f.out_count_10m": 0
+    }
+   },
+   "max_ms": 1000
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 3,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:02:00+06:00",
+    "received_at": "2026-12-10T22:02:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": -5,
+    "rail": "NPSB",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "X-9",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 400,
+   "body": {
+    "error": "INVALID_FIELD"
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 3,
+    "type": "TRANSFER",
+    "ts": "2026-12-10T22:02:00+06:00",
+    "received_at": "2026-12-10T22:02:01+06:00",
+    "customer": {
+     "id": "C-1",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-1",
+    "amount": 5000,
+    "rail": "INTERNAL",
+    "device_id": "D-1",
+    "geo": "Rajshahi",
+    "counterparty": {
+     "account_id": "A-2",
+     "bank": "Eastern Bank",
+     "name": "Payee",
+     "first_seen": null
+    }
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "APPROVE",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 94000,
+    "facts": {
+     "f.out_count_10m": 1
+    }
+   },
+   "max_ms": 1000
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 4,
+    "type": "BILL_PAY",
+    "ts": "2026-12-10T22:04:00+06:00",
+    "received_at": "2026-12-10T22:04:01+06:00",
+    "customer": {
+     "id": "C-2",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-2",
+    "amount": 55000,
+    "biller_category": "ELECTRICITY"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "HOLD",
+    "reason_codes": [
+     "ACCOUNT_TAKEOVER"
+    ],
+    "matched_rules": [
+     "R-BIG"
+    ],
+    "actions": [],
+    "balance_after": 0,
+    "facts": {
+     "f.out_count_10m": 0
+    }
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 5,
+    "type": "BILL_PAY",
+    "ts": "2026-12-10T22:05:00+06:00",
+    "received_at": "2026-12-10T22:05:01+06:00",
+    "customer": {
+     "id": "C-2",
+     "segment": "SALARIED",
+     "age_band": "26-35",
+     "account_age_days": 1000,
+     "last_active_days": 1,
+     "avg_monthly_out": 30000,
+     "home_geo": "Rajshahi"
+    },
+    "account_id": "A-2",
+    "amount": 1,
+    "biller_category": "ELECTRICITY"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "DECLINE",
+    "reason_codes": [
+     "INSUFFICIENT_FUNDS"
+    ],
+    "matched_rules": [],
+    "actions": [],
+    "balance_after": 0
+   }
+  },
+  {
+   "event": {
+    "session_id": "S-T03",
+    "seq": 6,
+    "type": "SESSION_END",
+    "ts": "2026-12-10T22:10:00+06:00",
+    "received_at": "2026-12-10T22:10:01+06:00"
+   },
+   "wave": "seq",
+   "status": 200,
+   "body": {
+    "decision": "ACK",
+    "reason_codes": [
+     "NONE"
+    ],
+    "matched_rules": [],
+    "actions": []
+   }
+  }
+ ]
+}
