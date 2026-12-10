@@ -1,9 +1,18 @@
 """Condition evaluation and the money pipeline (Rule Language §1.3-1.4, Problem Statement §10)."""
+from datetime import datetime, timedelta, timezone
 import json
 import unicodedata
 
 from common import MISSING, SEV, jt
 from features import KNOWN, Ctx
+
+DHAKA = timezone(timedelta(hours=6))
+
+
+def _dhaka_hour_key(ts_str):
+    if isinstance(ts_str, str) and len(ts_str) >= 19 and ts_str.endswith("+06:00"):
+        return ts_str[:13]
+    return datetime.fromisoformat(ts_str).astimezone(DHAKA).strftime("%Y-%m-%dT%H")
 
 
 def _norm(s):
@@ -11,10 +20,10 @@ def _norm(s):
 
 
 def leaf(op, fv, value):
-    """One comparison. Missing facts and type mismatches are false for every op but is_missing."""
+    """One comparison. Missing/null facts and type mismatches are false for every op but is_missing."""
     if op == "is_missing":
-        return fv is MISSING
-    if fv is MISSING:
+        return fv is MISSING or fv is None
+    if fv is MISSING or fv is None:
         return False
     if op == "eq":
         return jt(fv) == jt(value) and fv == value
@@ -144,7 +153,7 @@ def money_out(s, ev, t):
     note = ""
 
     if decision == "HOLD":
-        hour = ev["ts"][:13]
+        hour = _dhaka_hour_key(ev["ts"])
         if s.hold_used.get(hour, 0) >= s.cap:
             decision, reasons = "APPROVE", ["HOLD_CAPACITY_EXCEEDED"]
             note = f" Analyst capacity ({s.cap}/hour) for hour {hour[11:13]}:00 is used up, so HOLD became APPROVE."
