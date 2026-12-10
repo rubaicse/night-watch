@@ -21,6 +21,10 @@ log = logging.getLogger("nightwatch")
 
 # A request must be answered within 8 s. Never wait on a ruleset longer than this after the event arrived.
 RULESET_WAIT_BUDGET = float(os.environ.get("NW_RULESET_WAIT", "6.8"))
+# A gap timer never runs past this many seconds after the oldest buffered request arrived.
+GAP_HARD_LIMIT = float(os.environ.get("NW_GAP_HARD_LIMIT", "7.0"))
+# Sessions idle this long (and with nothing buffered) are dropped to bound memory over the 48 h window.
+SESSION_TTL = float(os.environ.get("NW_SESSION_TTL", "1800"))
 
 # ---------------------------------------------------------------- validation (Problem Statement §7, §8.4)
 
@@ -181,17 +185,21 @@ class Session:
         self.history = []      # [(event, ts_epoch)] of processed events, seq order
         self.by_seq = {}       # seq -> processed event
         self.ruleset = {"default": compiler._default_of(cfg["rules"]), "rules": [], "fact_names": []}
-        self.ruleset_task = None
+        self.ruleset_task = None   # (task, generation) of the latest compile
+        self._gen = 0
+        self._installed_gen = 0
         self.responses = {}    # seq -> (status, body, canon)
         self.pending = {}      # seq -> _Item, waiting or being processed
         self.next_seq = 1
         self._draining = False
         self._gap_handle = None
         self._gap_for = None
+        self.last_seen = asyncio.get_event_loop().time()
 
     # ---- sequencer
 
     async def submit(self, ev):
+        self.last_seen = asyncio.get_running_loop().time()
         seq, key = ev["seq"], canon(ev)
         done = self.responses.get(seq)
         if done is not None:
@@ -239,12 +247,17 @@ class Session:
             self._draining = False
 
     def _arm_gap(self):
-        """Each new gap gets a fresh gap_timeout_ms timer (team decision)."""
+        """Each new gap gets a fresh gap_timeout_ms timer (team decision), but it never runs past
+        GAP_HARD_LIMIT after the oldest buffered request arrived: a request answered after 8 s
+        counts as having had no money effect, which would split our ledger from the grader's."""
         if self._gap_handle is not None and self._gap_for == self.next_seq:
             return
         self._cancel_gap()
+        loop = asyncio.get_running_loop()
+        oldest = min(i.arrival for i in self.pending.values())
+        delay = min(self.gap_s, oldest + GAP_HARD_LIMIT - loop.time())
         self._gap_for = self.next_seq
-        self._gap_handle = asyncio.get_running_loop().call_later(self.gap_s, self._gap, self.next_seq)
+        self._gap_handle = loop.call_later(max(0.0, delay), self._gap, self.next_seq)
 
     def _cancel_gap(self):
         if self._gap_handle is not None:
@@ -266,19 +279,31 @@ class Session:
     # ---- processing
 
     def _start_compile(self, rules):
-        self.ruleset_task = asyncio.ensure_future(compiler.compile_ruleset(rules))
+        """Compile in the background. A finished compile installs itself unless a newer ruleset is
+        already installed, so a timed-out update falls back to the latest ruleset that did compile.
+        Events are processed in seq order, so installing as soon as it is done is always correct."""
+        self._gen += 1
+        gen = self._gen
+        task = asyncio.ensure_future(compiler.compile_ruleset(rules))
+        task.add_done_callback(lambda t: self._install(t, gen))
+        self.ruleset_task = (task, gen)
+
+    def _install(self, task, gen):
+        if gen > self._installed_gen and not task.cancelled() and task.exception() is None:
+            self.ruleset = task.result()
+            self._installed_gen = gen
 
     async def _await_ruleset(self, arrival):
-        task = self.ruleset_task
-        if task is None:
+        if self.ruleset_task is None:
             return
+        task, gen = self.ruleset_task
         if not task.done():
             budget = arrival + RULESET_WAIT_BUDGET - asyncio.get_running_loop().time()
             await asyncio.wait({task}, timeout=max(0.05, budget))
-        if task.done() and not task.cancelled() and task.exception() is None:
-            self.ruleset = task.result()
+        if task.done():
+            self._install(task, gen)
         else:
-            log.error("%s: ruleset not ready in time, keeping the previous one", self.sid)
+            log.error("%s: ruleset not ready in time, using the latest compiled one", self.sid)
 
     def _reaches_rules(self, ev):
         return ev["account_id"] not in self.frozen and self.bal[ev["account_id"]] >= ev["amount"]
@@ -322,10 +347,22 @@ def start_session(ev):
     return s
 
 
+async def _evict_idle():
+    while True:
+        await asyncio.sleep(60)
+        now = asyncio.get_running_loop().time()
+        for sid in [k for k, s in sessions.items() if not s.pending and now - s.last_seen > SESSION_TTL]:
+            del sessions[sid]
+            log.info("evicted idle session %s", sid)
+
+
 @app.on_event("startup")
 async def _startup():
-    if not compiler.llm_available():
+    if compiler.llm_available():
+        compiler._get_client()  # import the SDK and build the client now, not inside the first night
+    else:
         log.warning("ANTHROPIC_API_KEY not set: only rule texts in COMPILE_FIXTURES can be compiled")
+    asyncio.ensure_future(_evict_idle())
 
 
 @app.get("/health")
