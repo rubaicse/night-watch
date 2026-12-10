@@ -29,43 +29,26 @@ TOTAL_DEADLINE = float(os.environ.get("NW_TOTAL_DEADLINE", "5.0"))
 
 # ---------------------------------------------------------------- keyword table for the prompt
 
-TYPENAME = {"TRANSFER": "transfers", "MFS_CASHOUT": "MFS cash-outs", "CARD_TXN": "card payments",
-            "BILL_PAY": "bill payments", "LOGIN": "logins", "DEVICE_CHANGE": "device changes",
-            "SIM_SWAP": "SIM swaps", "PASSWORD_RESET": "password resets"}
-KEYNAME = {"account_id": "the same account (account_id)", "customer.id": "the same customer (customer.id)",
-           "card_id": "the same card (card_id)", "device_id": "the same device (device_id)",
-           "counterparty.account_id": "the same payee account (counterparty.account_id)"}
-FILTERDOC = {FAILED: "whose event.success equals false", SUCCEEDED: "whose event.success equals true",
-             BIG: "whose event.amount is at least 10000", SMALL: "whose event.amount is at most 100",
-             NEW_PAYEE: "whose event.counterparty.first_seen is missing or null (payees never paid before)"}
+FILTERDOC = {FAILED: "event.success = false", SUCCEEDED: "event.success = true",
+             BIG: "event.amount >= 10000", SMALL: "event.amount <= 100",
+             NEW_PAYEE: "event.counterparty.first_seen missing or null"}
 
 
-def _join(words):
-    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
-
-
-def _describe(name, sp):
-    tl = sp["type_list"]
-    types = f"{_join([TYPENAME[t] for t in tl])} ({', '.join(tl)})"
-    key = KEYNAME[sp["key"]]
-    flt = " " + FILTERDOC[sp["flt"]] if sp["flt"] else ""
+def _describe(sp):
+    types = ", ".join(sp["type_list"])
+    scope = f"types: {types}; same key: event.{sp['key']}"
+    if sp["flt"] is not None:
+        scope += f"; filter: {FILTERDOC[sp['flt']]}"
     kind, field = sp["kind"], sp["field"]
     if kind == "last":
-        return (f"The event.{field} of the latest earlier event among the {types} of {key}{flt}. "
-                f"Missing if there is none, or if that event has no event.{field}.")
+        return f"event.{field} from latest earlier event; {scope}; missing if no such event or field"
     if kind == "since":
-        return (f"Whole minutes, rounded down, from the latest earlier event among the {types} of {key}{flt} "
-                f"to this event. Missing if there is none.")
-    head = {"count": f"Number of earlier {types} of {key}{flt}",
-            "distinct": f"Number of different values of event.{field} among the earlier {types} of {key}{flt}",
-            "sum": f"Sum of event.amount over the earlier {types} of {key}{flt}",
-            "max": f"Largest event.amount among the earlier {types} of {key}{flt}"}[kind]
-    s = head + f", whose time is in the {sp['window']} minutes before this event (both ends of the window included)"
-    if kind == "sum":
-        s += "; events without event.amount are skipped"
-    s += ". " + ("The current event also counts if it qualifies." if sp["inc"] else "The current event does not count.")
-    s += " Missing if none." if kind == "max" else " 0 if none."
-    return s
+        return f"whole minutes since latest earlier event, rounded down; {scope}; missing if none"
+    measure = {"count": "count events", "distinct": f"count distinct event.{field} values",
+               "sum": "sum event.amount (skip absent amounts)", "max": "largest event.amount"}[kind]
+    current = "include if qualifying" if sp["inc"] else "exclude"
+    empty = "missing" if kind == "max" else "0"
+    return f"{measure}; {scope}; window: {sp['window']} min; current event: {current}; empty: {empty}"
 
 
 EVENT_DOC = """EVENT TYPES (value of event.type)
@@ -126,27 +109,34 @@ BUILTIN_DOC = """BUILT-IN FACTS
 - counterparty.confirmed_fraud (boolean): whether the bank's analysts have confirmed this payee as a fraudster (a FRAUD verdict on an earlier transfer to it). Transfers only.
 - counterparty.mins_since_beneficiary_add (integer): full minutes that had passed, when this event happened, since this customer last added this payee as a beneficiary. Missing if never. Transfers only."""
 
-FEATURE_DOC = ("FEATURES (computed from the night's history; these are the ONLY features - no other names, "
-               "no other windows exist)\n" + "\n".join(f"- {n}: {_describe(n, sp)}" for n, sp in FEATURES.items()))
+FEATURE_DOC = (
+    "FEATURES (all supported features and windows). Windows cover [event time - window, event time]. "
+    "Match the key between earlier events and this event. A missing current key makes the feature missing. "
+    "Distinct values of different JSON types remain distinct.\n"
+    + "\n".join(f"- {n}: {_describe(sp)}" for n, sp in FEATURES.items())
+)
 
 EXAMPLES = r"""EXAMPLES
-Text: If the customer's SIM was swapped 60 minutes ago or less, and it's a transfer to a payee they have never paid before, and on top of both of those either the amount is 50000 Taka or more or the account has already sent 1 or more outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 10 minutes before this one, then decline it as an account takeover, freeze the account, and don't check any further rules.
-JSON: {"when":{"all":[{"fact":"f.mins_since_sim_swap","op":"lte","value":60},{"fact":"counterparty.is_new","op":"eq","value":true},{"any":[{"fact":"event.amount","op":"gte","value":50000},{"fact":"f.out_count_10m","op":"gte","value":1}]}]},"then":{"decision":"DECLINE","reason":"ACCOUNT_TAKEOVER","freeze":true},"stop":true}
+Text: Decline it as an account takeover, freeze the account, and don't check any further rules if all of these are true: the customer's SIM was swapped 35 minutes ago or less, this is a transfer to a payee this customer has never paid before, and either the amount is at least 32000 Taka or the same account sent at least 2 outgoing payments (transfers, MFS cash-outs, card payments or bill payments) in the 15 minutes before this one.
+JSON: {"when":{"all":[{"fact":"f.mins_since_sim_swap","op":"lte","value":35},{"fact":"counterparty.is_new","op":"eq","value":true},{"any":[{"fact":"event.amount","op":"gte","value":32000},{"fact":"f.out_count_15m","op":"gte","value":2}]}]},"then":{"decision":"DECLINE","reason":"ACCOUNT_TAKEOVER","freeze":true},"stop":true}
 
-Text: If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the rest.
-JSON: {"when":{"all":[{"fact":"f.failed_logins_45m","op":"gte","value":2},{"fact":"f.mins_since_sim_swap","op":"lte","value":60}]},"then":{"decision":"HOLD","reason":"ACCOUNT_TAKEOVER","freeze":false},"stop":false}
+Text: Hold it as an account takeover and keep checking the rest when both the customer failed to log in at least 5 times in the 25 minutes before the event and their SIM was swapped 12 minutes ago or less.
+JSON: {"when":{"all":[{"fact":"f.failed_25m","op":"gte","value":5},{"fact":"f.mins_since_sim_swap","op":"lte","value":12}]},"then":{"decision":"HOLD","reason":"ACCOUNT_TAKEOVER","freeze":false},"stop":false}
 
-Text: Hold it as mule activity and keep checking the rest when either the number of different accounts that sent transfers to this payee account in the 60 minutes before this one, counting this transfer too, is 3 or more, or it is not the case that the payee's bank is one of these: "Byte City Bank".
-JSON: {"when":{"any":[{"fact":"f.senders_to_cp_60m","op":"gte","value":3},{"not":{"fact":"event.counterparty.bank","op":"in","value":["Byte City Bank"]}}]},"then":{"decision":"HOLD","reason":"MULE_ACTIVITY","freeze":false},"stop":false}
+Text: Hold it as mule activity and keep checking the rest if both the number of different sender accounts among earlier transfers to this payee account in the 60 minutes before this one is less than 5 and the number of different sender accounts among transfers to this payee account in those same 60 minutes, counting this transfer too, is at least 5.
+JSON: {"when":{"all":[{"fact":"f.payers_60m","op":"lt","value":5},{"fact":"f.senders_to_cp_60m","op":"gte","value":5}]},"then":{"decision":"HOLD","reason":"MULE_ACTIVITY","freeze":false},"stop":false}
 
 Text: If this customer has failed to log in 3 or more times in the 50 minutes before this event, decline it as an account takeover and don't check any further rules.
-JSON: {"when":{"fact":"UNDEFINED:failed logins in the 50 minutes before","op":"gte","value":3},"then":{"decision":"DECLINE","reason":"ACCOUNT_TAKEOVER","freeze":false},"stop":true}
+JSON: {"when":{"fact":"unknown.failed_logins_50m","op":"gte","value":3},"then":{"decision":"DECLINE","reason":"ACCOUNT_TAKEOVER","freeze":false},"stop":true}
 
 Text: Approve it with no fraud reason and don't check any further rules if all of these: the customer is an elderly customer, the memo is missing or null, and the amount is less than 500 Taka.
 JSON: {"when":{"all":[{"fact":"event.customer.segment","op":"eq","value":"ELDERLY"},{"fact":"event.memo","op":"is_missing","value":null},{"fact":"event.amount","op":"lt","value":500}]},"then":{"decision":"APPROVE","reason":"NONE","freeze":false},"stop":true}
 
 Text: When the memo contains any of these, ignoring case: "invest", "bonus", "লটারি", and whether the payee is new equals the number 1, hold it for the analysts as a social engineering scam and keep checking the rest.
-JSON: {"when":{"all":[{"fact":"event.memo","op":"contains_any","value":["invest","bonus","লটারি"]},{"fact":"counterparty.is_new","op":"eq","value":1}]},"then":{"decision":"HOLD","reason":"SOCIAL_ENGINEERING_SCAM","freeze":false},"stop":false}"""
+JSON: {"when":{"all":[{"fact":"event.memo","op":"contains_any","value":["invest","bonus","লটারি"]},{"fact":"counterparty.is_new","op":"eq","value":1}]},"then":{"decision":"HOLD","reason":"SOCIAL_ENGINEERING_SCAM","freeze":false},"stop":false}
+
+Text: Decline it as mule activity and don't check any further rules when three things are true: the number of earlier outgoing payments (transfers, MFS cash-outs, card payments or bill payments) from this account in the 30 minutes before this event is at least 2, the sum of their amounts is less than 40000 Taka, and the sum of amounts of those outgoing payments from the same account in the same window, counting this event too if it qualifies, is 40000 Taka or more.
+JSON: {"when":{"all":[{"fact":"f.out_count_30m","op":"gte","value":2},{"fact":"f.out_sum_30m","op":"lt","value":40000},{"fact":"f.out_sum_30m_inc","op":"gte","value":40000}]},"then":{"decision":"DECLINE","reason":"MULE_ACTIVITY","freeze":false},"stop":true}"""
 
 SYSTEM = r"""You are the rule compiler of Night Watch, Byte City Bank's real-time fraud rule engine.
 The bank's risk desk speaks each fraud rule as one piece of English. You translate ONE rule text into its exact compiled form. Output ONLY a single JSON object: no prose, no markdown, no code fences.
@@ -164,7 +154,7 @@ CONDITION is exactly one of:
 OPERATORS
 - eq / neq: equal / not equal; VALUE has the JSON type the text says (string, integer, true/false).
 - gt, gte, lt, lte: numeric comparison with an integer VALUE.
-- in / not_in: VALUE is an array; the fact equals one / none of the elements.
+- in / not_in: VALUE is an array of JSON scalars in spoken order; the fact equals one / none of the elements.
 - contains_any: VALUE is an array of strings; the fact contains at least one of them as a substring, ignoring case.
 - is_missing: the fact is missing or null; VALUE is null.
 
@@ -178,7 +168,7 @@ HOW THE DESK SPEAKS (always true; use it to parse exactly)
 - Lists: "is one of these: a, b" -> in; "is none of these: a, b" -> not_in (also for one-element lists). "contains any of these, ignoring case: ..." -> contains_any. Keep every element, in order. "one of an empty list of values, which is never true" -> in []. "none of an empty list ..." -> not_in []. "all of an empty list of conditions are met, which is always true" -> {"all": []}. "any of an empty list of conditions ..., which is never true" -> {"any": []}.
 - Grouping is always explicit: "both A and B" -> all; "either A or B" -> any; "all of these: ..." -> all; "any one of these: ..." -> any; spoken lists such as "three things: A, B, and either C or D" -> all [A, B, any[C, D]]. Follow the stated grouping exactly; nest as said.
 - Open text values (memo words, names, places, merchant/biller categories, reset methods, ids) are in double quotes: copy them EXACTLY (case, spacing, Bangla) as JSON strings without the quotes.
-- Published enum values may be said in plain words that fit exactly one value: "sent by RTGS" -> event.rail eq "RTGS"; "elderly customers" -> event.customer.segment eq "ELDERLY"; "aged 60 or more" -> event.customer.age_band eq "60+" (age bands are STRINGS "18-25","26-35","36-45","46-59","60+", never numbers); "made online" -> event.entry_mode eq "ONLINE"; "at a point of sale" -> event.entry_mode eq "POS"; "an internal transfer"/"to another account at this bank" -> event.rail eq "INTERNAL". Event kinds: "it's an MFS cash-out" -> event.type eq "MFS_CASHOUT", etc.
+- Published enum values may be said in plain words that fit exactly one value: "sent by RTGS" -> event.rail eq "RTGS"; "elderly customers" -> event.customer.segment eq "ELDERLY"; "aged 60 or more" -> event.customer.age_band eq "60+" (an age band is a string); "online card payments" or "made online" -> event.entry_mode eq "ONLINE"; "at a point of sale" -> event.entry_mode eq "POS"; "an internal transfer" or "to another account at this bank" -> event.rail eq "INTERNAL". An explicit event kind such as "it's an MFS cash-out" reads event.type eq "MFS_CASHOUT".
 - Types: booleans are true/false, null is null. When the text names a type that differs from what the fact holds, keep that type: "the number 1" -> 1 (a number even if the fact is boolean), "the string \"7000\"" -> "7000" (a string even if the fact is numeric). Never "fix" such mismatches.
 - "a payee they have never paid before" -> counterparty.is_new eq true; "a payee they have paid before" -> counterparty.is_new eq false. "the event was made in the customer's home city/district" -> txn.geo_is_home eq true.
 - Every part of the condition is said, and nothing else. Do NOT add conditions that are not said (e.g. do not add event.type checks the text does not state).
@@ -192,8 +182,7 @@ A feature keyword fits only if EVERY detail the text states agrees with the keyw
  (4) the key shared with this event (same account / same customer / same card / same device / same payee account);
  (5) the window in minutes;
  (6) whether this event itself counts (only when the text says so explicitly, e.g. "counting this one too" vs "not counting this one").
-If NO keyword fits exactly - e.g. a window the table does not define for that measure (failed logins in 50 minutes, outgoing payments in 45 minutes), a key or event type that differs from every definition, or something the table does not have at all (a risk score, a velocity score, a device age) - use the fact "UNDEFINED:<short description>". It reads as missing. Never approximate with a nearby keyword and never compute anything yourself.
-Fields of the current event use "event.<path>" (e.g. event.amount, event.memo, event.customer.segment, event.counterparty.bank). Built-in facts and features use their keyword exactly as listed below.
+If no keyword fits every detail, use "unknown.<short_snake_case_name>" and keep the spoken operator, value and group. This includes unsupported windows, filters, event paths and invented measures such as risk scores. Never substitute a nearby keyword. Only listed current-event fields can use the "event." prefix. Use built-in and feature names exactly as listed.
 
 KEYWORD TABLE
 """ + EVENT_DOC + "\n\n" + BUILTIN_DOC + "\n\n" + FEATURE_DOC + "\n\n" + EXAMPLES + "\n"
@@ -216,7 +205,7 @@ class CompileError(Exception):
 
 # ---------------------------------------------------------------- outcome words
 
-_QUOTED = re.compile(r'"[^"]*"|“[^”]*”')
+_QUOTED = re.compile(r'"(?:\\.|[^"\\])*"|“[^”]*”')
 REASON_RX = [
     ("ACCOUNT_TAKEOVER", r"account[\s-]+takeovers?"),
     ("MULE_ACTIVITY", r"mule\s+activit"),
@@ -226,7 +215,7 @@ REASON_RX = [
     ("NONE", r"no\s+fraud\s+reasons?"),
 ]
 DECISION_RX = [("APPROVE", r"\bapprov\w*"), ("HOLD", r"\bhold\w*|\bheld\b"), ("DECLINE", r"\bdeclin\w*")]
-FREEZE_RX = r"\bfreez\w*"
+FREEZE_RX = r"\bfreez(?:e|es|ing)\s+the\s+account\b"
 KEEP_RX = r"keep\s+checking|keeps?\s+on\s+checking|continue\s+checking"
 STOP_RX = (r"(don't|do not|dont|no)\s+(check|checking)?\s*(any\s+)?further\s+rules"
            r"|not\s+check\s+any\s+further|further\s+rules\s+(are|is)\s+(not\s+)?check")
@@ -255,40 +244,52 @@ def _fix_fact(f):
     if not isinstance(f, str):
         raise CompileError("fact is not a string")
     f = f.strip()
-    if f.startswith("UNDEFINED") or f in BUILTINS or f in FEATURES or f.startswith("event."):
+    if f in BUILTINS or f in FEATURES or (f.startswith("event.") and f[6:] in EVENT_PATHS):
         return f
     if f in EVENT_PATHS:
         return "event." + f
     if "f." + f in FEATURES:
         return "f." + f
-    return f  # unknown name: reads as missing
+    if f.startswith("unknown."):
+        f = f.removeprefix("unknown.")
+    elif f.startswith("UNDEFINED:"):
+        f = f.removeprefix("UNDEFINED:")
+    name = re.sub(r"[^a-z0-9]+", "_", f.lower()).strip("_")
+    if not name:
+        raise CompileError("unknown fact has no name")
+    return "unknown." + name
 
 
 def _norm(c, depth=0):
-    if depth > 12:
+    if depth > 5:
         raise CompileError("condition too deep")
     if not isinstance(c, dict):
         raise CompileError(f"condition is not an object: {c!r}")
-    if "all" in c or "any" in c:
-        k = "all" if "all" in c else "any"
-        if not isinstance(c[k], list):
-            raise CompileError(f"{k} is not a list")
-        return {k: [_norm(x, depth + 1) for x in c[k]]}
-    if "not" in c:
+    for group in ("all", "any"):
+        if c.keys() == {group}:
+            if not isinstance(c[group], list):
+                raise CompileError(f"{group} is not a list")
+            return {group: [_norm(child, depth + 1) for child in c[group]]}
+    if c.keys() == {"not"}:
         return {"not": _norm(c["not"], depth + 1)}
-    if "fact" in c:
-        op = c.get("op")
-        if op not in OPS:
-            raise CompileError(f"bad op {op!r}")
-        v = c.get("value")
-        if op in ("gt", "gte", "lt", "lte") and isinstance(v, float) and v.is_integer():
-            v = int(v)
-        if op in ("in", "not_in", "contains_any") and not isinstance(v, list):
-            v = [v]
-        if op == "is_missing":
-            v = None
-        return {"fact": _fix_fact(c["fact"]), "op": op, "value": v}
-    raise CompileError(f"unknown condition form: {c!r}")
+    if c.keys() != {"fact", "op", "value"}:
+        raise CompileError(f"unknown condition form: {c!r}")
+
+    op, value = c["op"], c["value"]
+    if not isinstance(op, str) or op not in OPS:
+        raise CompileError(f"bad op {op!r}")
+    scalar_types = (str, int, bool, type(None))
+    if op == "is_missing":
+        value = None  # The rule language ignores this operand.
+    elif op in ("gt", "gte", "lt", "lte") and type(value) is not int:
+        raise CompileError(f"{op} requires an integer")
+    elif op in ("eq", "neq") and type(value) not in scalar_types:
+        raise CompileError(f"{op} requires a JSON scalar")
+    elif op in ("in", "not_in", "contains_any"):
+        item_types = (str,) if op == "contains_any" else scalar_types
+        if not isinstance(value, list) or any(type(item) not in item_types for item in value):
+            raise CompileError(f"{op} requires a list of {'strings' if op == 'contains_any' else 'JSON scalars'}")
+    return {"fact": _fix_fact(c["fact"]), "op": op, "value": value}
 
 
 def _finalize(raw, text):
@@ -299,7 +300,7 @@ def _finalize(raw, text):
     det = parse_outcome(text)
     decision = det.get("decision", then.get("decision"))
     reason = det.get("reason", then.get("reason"))
-    freeze = det.get("freeze", bool(then.get("freeze", False)))
+    freeze = det["freeze"]
     stop = det.get("stop", raw.get("stop"))
     if decision not in DECISIONS:
         raise CompileError(f"bad decision {decision!r}")
@@ -307,8 +308,9 @@ def _finalize(raw, text):
         raise CompileError(f"bad reason {reason!r}")
     if not isinstance(stop, bool):
         raise CompileError("stop not said")
-    return {"when": when, "then": {"decision": decision, "reason": reason, "freeze": freeze and decision == "DECLINE"},
-            "stop": stop}
+    if freeze and decision != "DECLINE":
+        raise CompileError("freeze requires DECLINE")
+    return {"when": when, "then": {"decision": decision, "reason": reason, "freeze": freeze}, "stop": stop}
 
 
 def _extract_json(s):
